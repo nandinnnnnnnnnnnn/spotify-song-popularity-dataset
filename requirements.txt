@@ -1,0 +1,13 @@
+
+## requirements.txt
+
+Use:
+
+```txt
+pandas
+numpy
+requests
+spotipy
+python-dotenv
+matplotlib
+jupyter
