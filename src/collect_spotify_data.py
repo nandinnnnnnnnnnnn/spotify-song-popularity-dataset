@@ -4,22 +4,23 @@ import pandas as pd
 import spotipy
 from spotipy.oauth2 import SpotifyClientCredentials
 from dotenv import load_dotenv
+from pathlib import Path
 
-load_dotenv()
+env_path = Path(__file__).resolve().parents[1] / ".env"
+load_dotenv(dotenv_path=env_path)
 
-CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID")
-CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET")
+client_id = os.getenv("SPOTIFY_CLIENT_ID")
+client_secret = os.getenv("SPOTIFY_CLIENT_SECRET")
 
-if not CLIENT_ID or not CLIENT_SECRET:
+if not client_id or not client_secret:
     raise ValueError("Missing SPOTIFY_CLIENT_ID or SPOTIFY_CLIENT_SECRET in .env file")
 
 sp = spotipy.Spotify(
     auth_manager=SpotifyClientCredentials(
-        client_id=CLIENT_ID,
-        client_secret=CLIENT_SECRET
+        client_id=client_id,
+        client_secret=client_secret
     )
 )
-os.makedirs("data/raw", exist_ok=True)
 
 queries = [
     "year:2024",
@@ -27,66 +28,55 @@ queries = [
     "year:2022",
     "genre:pop",
     "genre:rock",
-    "genre:hip-hop",
     "genre:jazz",
-    "genre:indie",
-    "genre:electronic",
-    "genre:r-n-b"
+    "genre:hip-hop"
 ]
 
 tracks = []
-seen_ids = set()
+seen = set()
 
 for query in queries:
-    print(f"Collecting tracks for query: {query}")
+    print(f"Collecting: {query}")
 
-    # offset lets you grab more than 50 results per query
-    for offset in range(0, 1000, 50):   # 0, 50, 100, ..., 950
+    for offset in range(0, 200, 20):
         try:
-            results = sp.search(q=query, type="track", limit=50, offset=offset)
-            items = results["tracks"]["items"]
+            results = sp.search(q=query, type="track", offset=offset)
+            items = results.get("tracks", {}).get("items", [])
 
             if not items:
                 break
 
             for item in items:
-                track_id = item["id"]
+                track_id = item.get("id")
 
-                # Skip duplicates
-                if track_id in seen_ids:
+                if not track_id or track_id in seen:
                     continue
-                seen_ids.add(track_id)
 
-                artist_names = ", ".join([artist["name"] for artist in item["artists"]])
+                seen.add(track_id)
 
                 tracks.append({
                     "track_id": track_id,
-                    "track_name": item["name"],
-                    "artist": artist_names,
-                    "album": item["album"]["name"],
-                    "release_date": item["album"]["release_date"],
-                    "duration_ms": item["duration_ms"],
-                    "popularity": item["popularity"],
-                    "explicit": item["explicit"],
+                    "track_name": item.get("name"),
+                    "artist": ", ".join(a["name"] for a in item.get("artists", [])),
+                    "album": item.get("album", {}).get("name"),
+                    "release_date": item.get("album", {}).get("release_date"),
+                    "duration_ms": item.get("duration_ms"),
+                    "popularity": item.get("popularity"),
+                    "explicit": item.get("explicit"),
                     "query_used": query
                 })
-
-            print(f"  Collected so far: {len(tracks)} tracks")
 
             time.sleep(0.2)
 
         except Exception as e:
-            print(f"Error on query '{query}' with offset {offset}: {e}")
+            print(f"Error for query={query}, offset={offset}: {e}")
             break
 
-# Convert to DataFrame
 df = pd.DataFrame(tracks)
 
-# Save raw data
-output_path = "data/raw/spotify_tracks.csv"
-df.to_csv(output_path, index=False)
+os.makedirs("data/raw", exist_ok=True)
+df.to_csv("data/raw/spotify_tracks.csv", index=False)
 
-print("\nDone.")
-print(f"Saved dataset to: {output_path}")
-print(f"Rows: {df.shape[0]}")
-print(f"Columns: {df.shape[1]}")
+print("Dataset saved to data/raw/spotify_tracks.csv")
+print("Rows:", len(df))
+print("Columns:", len(df.columns))
